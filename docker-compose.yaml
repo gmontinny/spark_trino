@@ -1,0 +1,100 @@
+version: '3.7'
+
+services:
+
+  trino:
+    image: trinodb/trino:latest
+    container_name: trino
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./trino-config:/etc/trino
+      - trino-data:/data/trino
+    environment:
+      - JVM_MAX_HEAP_SIZE=2G
+    networks:
+      - trino-network
+    depends_on:
+      nessie:
+        condition: service_started
+      hive-metastore:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+
+  nessie:
+    image: projectnessie/nessie:latest
+    container_name: nessie
+    ports:
+      - "19120:19120" # Porta padrão do Nessie
+    volumes:
+      - ./nessie-data:/var/lib/nessie  # Diretório persistente
+    environment:
+      - QUARKUS_HTTP_PORT=19120
+      - QUARKUS_HTTP_HOST=0.0.0.0
+      - NESSIE_VERSION_STORE_TYPE=in-memory
+      - QUARKUS_OIDC_TENANT_ENABLED=false
+      - NESSIE_SERVER_AUTHENTICATION_ENABLED=false
+    networks:
+      - trino-network
+
+  # MinIO initialization service to create required buckets
+  minio-init:
+    build: ./minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks:
+      - trino-network
+
+  # Serviço Hive Metastore para metadados do Iceberg
+  hive-metastore:
+    build: ./hive-metastore
+    ports:
+      - "9083:9083"
+    environment:
+      SERVICE_NAME: metastore
+      HADOOP_HOME: /opt/hadoop
+    volumes:
+      - ./hive/conf:/opt/hive/conf
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "9083"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: always
+    networks:
+      - trino-network
+
+  # MinIO para armazenamento compatível com S3 (usado pelo Iceberg)
+  minio:
+    image: minio/minio:latest
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - minio-data:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+    restart: always
+    networks:
+      - trino-network
+
+networks:
+  trino-network:
+    driver: bridge
+
+volumes:
+  minio-data:
+  trino-data:

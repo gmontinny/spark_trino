@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trino SQL Interface</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #f5f5f5; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        h1 { color: #333; text-align: center; }
+        .query-section { margin-bottom: 20px; }
+        textarea { width: 100%; height: 150px; font-family: monospace; font-size: 14px; padding: 10px; border: 1px solid #ddd; border-radius: 4px; }
+        button { background: #007bff; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; margin-right: 10px; }
+        button:hover { background: #0056b3; }
+        .results { margin-top: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background: #f8f9fa; font-weight: bold; }
+        .error { color: #dc3545; background: #f8d7da; padding: 10px; border-radius: 4px; margin-top: 10px; }
+        .success { color: #155724; background: #d4edda; padding: 10px; border-radius: 4px; margin-top: 10px; }
+        .examples { margin-top: 20px; }
+        .example-query { background: #f8f9fa; padding: 10px; margin: 5px 0; border-radius: 4px; cursor: pointer; font-family: monospace; }
+        .example-query:hover { background: #e9ecef; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Trino SQL Interface</h1>
+        
+        <div class="query-section">
+            <h3>Execute SQL Query:</h3>
+            <textarea id="sqlQuery" placeholder="Digite sua query SQL aqui...">SHOW CATALOGS</textarea>
+            <br><br>
+            <button onclick="executeQuery()">Executar Query</button>
+            <button onclick="clearResults()">Limpar</button>
+        </div>
+
+        <div class="examples">
+            <h3>Queries de Exemplo:</h3>
+            <div class="example-query" onclick="setQuery('SHOW CATALOGS')">SHOW CATALOGS</div>
+            <div class="example-query" onclick="setQuery('SHOW SCHEMAS FROM nessie')">SHOW SCHEMAS FROM nessie</div>
+            <div class="example-query" onclick="setQuery('SHOW TABLES FROM nessie.retail_db')">SHOW TABLES FROM nessie.retail_db</div>
+            <div class="example-query" onclick="setQuery('SELECT * FROM nessie.retail_db.customers LIMIT 5')">SELECT * FROM nessie.retail_db.customers LIMIT 5</div>
+            <div class="example-query" onclick="setQuery('SELECT * FROM nessie.retail_db.products LIMIT 5')">SELECT * FROM nessie.retail_db.products LIMIT 5</div>
+        </div>
+
+        <div class="results" id="results"></div>
+    </div>
+
+    <script>
+        function setQuery(query) {
+            document.getElementById('sqlQuery').value = query;
+        }
+
+        function clearResults() {
+            document.getElementById('results').innerHTML = '';
+        }
+
+        function executeQuery() {
+            const query = document.getElementById('sqlQuery').value.trim();
+            const resultsDiv = document.getElementById('results');
+            
+            if (!query) {
+                resultsDiv.innerHTML = '<div class="error">Digite uma query SQL.</div>';
+                return;
+            }
+
+            resultsDiv.innerHTML = '<div class="success">Executando...</div>';
+
+            // Simular execução via Python backend
+            fetch('/execute', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query: query })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    resultsDiv.innerHTML = `<div class="error">Erro: ${data.error}</div>`;
+                } else {
+                    displayResults(data);
+                }
+            })
+            .catch(error => {
+                resultsDiv.innerHTML = `<div class="error">Use o script Python para executar queries:<br><br>
+                    <code>python src/main.py</code><br><br>
+                    Ou acesse: <a href="http://localhost:8080" target="_blank">Interface Trino Original</a>
+                </div>`;
+            });
+        }
+
+        function displayResults(data) {
+            const resultsDiv = document.getElementById('results');
+            
+            if (data.rows && data.rows.length > 0) {
+                let html = '<h3>Resultados:</h3><table><thead><tr>';
+                
+                if (data.columns) {
+                    data.columns.forEach(col => {
+                        html += `<th>${col}</th>`;
+                    });
+                }
+                html += '</tr></thead><tbody>';
+                
+                data.rows.forEach(row => {
+                    html += '<tr>';
+                    row.forEach(cell => {
+                        html += `<td>${cell !== null ? cell : 'NULL'}</td>`;
+                    });
+                    html += '</tr>';
+                });
+                
+                html += '</tbody></table>';
+                html += `<p>Total: ${data.rows.length} linhas</p>`;
+                resultsDiv.innerHTML = html;
+            } else {
+                resultsDiv.innerHTML = '<div class="success">Query executada. Sem resultados.</div>';
+            }
+        }
+    </script>
+</body>
+</html>
